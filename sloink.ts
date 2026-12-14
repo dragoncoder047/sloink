@@ -316,12 +316,10 @@ export const sloink = (
             }
             return out;
         } else {
-            // Visit the constructor name before the children: its commands
-            // are unshifted in front of theirs, so if a child defined the
-            // name first, a repeat-reference placeholder would land before
-            // the definition and corrupt the stream.
-            const constructor = resolver.getConstructorName(obj);
+            // Visit the constructor name before the children and add the commands last
+            // so stuff stays in order
             let prototypeCommands: any[] = [];
+            const constructor = resolver.getConstructorName(obj);
             if (constructor) {
                 const proto = Reflect.getPrototypeOf(obj);
                 if (resolver.getPrototype(constructor) !== proto) {
