@@ -4,9 +4,8 @@
  * By dragoncoder047
  *
  * @license AGPLv3
- * @version 3.0.0
+ * @version 2.0.2
  */
-
 
 export class SloinkError extends Error {}
 
@@ -88,7 +87,9 @@ export abstract class Resolver {
 }
 
 export class NamespaceResolver extends Resolver {
-    constructor(public scope: Record<PropertyKey, new (...args: any[]) => any>) {
+    constructor(
+        public scope: Record<PropertyKey, new (...args: any[]) => any>,
+    ) {
         super();
     }
     getPrototype(name: PropertyKey): any {
@@ -122,9 +123,11 @@ export class NamespaceResolver extends Resolver {
     }
     getConstructor(name: PropertyKey): new (...args: any[]) => any {
         return (this.scope[name] ??
-            String(name).split(/\./).reduce((object, name) => {
-                return (object as any)[name];
-            }, globalThis)) as unknown as new () => any;
+            String(name)
+                .split(/\./)
+                .reduce((object, name) => {
+                    return (object as any)[name];
+                }, globalThis)) as unknown as new () => any;
     }
 }
 
@@ -324,10 +327,7 @@ export const sloink = (
                 if (resolver.getPrototype(constructor) !== proto) {
                     throw new SloinkError("Constructor mismatch!");
                 }
-                prototypeCommands = [
-                    Opcode.PROTOTYPE,
-                    ...visit(constructor),
-                ];
+                prototypeCommands = [Opcode.PROTOTYPE, ...visit(constructor)];
             }
             const out: any[] = [myRef, Opcode.OBJECT, 0];
             const keys = Reflect.ownKeys(obj);
