@@ -56,6 +56,60 @@ describe("references", () => {
         expect(roundtripped[0]).toBe(roundtripped[1]);
         expect(roundtripped[1]).toBe(roundtripped[2].obj);
     });
+    test("shared builder-built values keep identity", () => {
+        // Values serialized via a builder (URL, Date, Map, ...) used to
+        // corrupt the command stream when referenced more than once,
+        // because their first occurrence never registered a reference.
+        const url = new URL("https://example.com/path");
+        const date = new Date("2024-01-02T03:04:05Z");
+        const map = new Map([["a", 1]]);
+        const set = new Set([1, 2]);
+        const regex = /abc/gu;
+        const roundtripped = roundtrip({
+            urls: [url, url],
+            dates: { first: date, second: { date } },
+            maps: [map, map],
+            sets: [set, set],
+            regexes: [regex, regex],
+        });
+        expect(roundtripped.urls[0]).toBe(roundtripped.urls[1]);
+        expect(roundtripped.dates.first).toBe(roundtripped.dates.second.date);
+        expect(roundtripped.maps[0]).toBe(roundtripped.maps[1]);
+        expect(roundtripped.sets[0]).toBe(roundtripped.sets[1]);
+        expect(roundtripped.regexes[0]).toBe(roundtripped.regexes[1]);
+    });
+    test("nested objects sharing a sub-object", () => {
+        // Regression test: nested CSTNodes sharing a Span (which holds a
+        // shared URL) threw "Unknown constructor: [object Object]".
+        class Span {
+            constructor(
+                public file: URL,
+                public begin: number,
+            ) {}
+        }
+        class Node {
+            constructor(
+                public span: Span,
+                public children: Node[] = [],
+            ) {}
+        }
+        const url = new URL("core:builtins/stdlib.bk");
+        const span = new Span(url, 0);
+        const tree = new Node(span, [
+            new Node(span),
+            new Node(new Span(url, 5)),
+        ]);
+        const roundtripped = roundtrip(
+            tree,
+            new NamespaceResolver({ Span, Node }),
+        );
+        expect(roundtripped).toBeInstanceOf(Node);
+        expect(roundtripped.children[0]!.span).toBe(roundtripped.span);
+        expect(roundtripped.children[1]!.span.file).toBe(
+            roundtripped.span.file,
+        );
+        expect(roundtripped.children[1]!.span.begin).toBe(5);
+    });
 });
 
 describe("non-primitive builtin types", () => {

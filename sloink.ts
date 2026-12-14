@@ -294,6 +294,7 @@ export const sloink = (
         }
         if (build !== null) {
             return [
+                myRef,
                 bCmd,
                 ...visit(build[0]),
                 build[1].length,
@@ -312,6 +313,22 @@ export const sloink = (
             }
             return out;
         } else {
+            // Visit the constructor name before the children: its commands
+            // are unshifted in front of theirs, so if a child defined the
+            // name first, a repeat-reference placeholder would land before
+            // the definition and corrupt the stream.
+            const constructor = resolver.getConstructorName(obj);
+            let prototypeCommands: any[] = [];
+            if (constructor) {
+                const proto = Reflect.getPrototypeOf(obj);
+                if (resolver.getPrototype(constructor) !== proto) {
+                    throw new SloinkError("Constructor mismatch!");
+                }
+                prototypeCommands = [
+                    Opcode.PROTOTYPE,
+                    ...visit(constructor),
+                ];
+            }
             const out: any[] = [myRef, Opcode.OBJECT, 0];
             const keys = Reflect.ownKeys(obj);
             for (let i = 0; i < keys.length; i++) {
@@ -322,15 +339,7 @@ export const sloink = (
                     out.push(...visit(key), ...visitReplacement(replacement));
                 }
             }
-            const constructor = resolver.getConstructorName(obj);
-            if (constructor) {
-                const proto = Reflect.getPrototypeOf(obj);
-                if (resolver.getPrototype(constructor) !== proto) {
-                    throw new SloinkError("Constructor mismatch!");
-                } else {
-                    out.unshift(Opcode.PROTOTYPE, ...visit(constructor));
-                }
-            }
+            out.unshift(...prototypeCommands);
             return out;
         }
     };
@@ -403,9 +412,12 @@ export const unsloink = (
                 const argc = json[ip++];
                 const argv: any[] = [];
                 for (let i = 0; i < argc; i++) argv[i] = get();
-                return command === Opcode.BUILD_KNOWN
-                    ? buildKnown(typecode, argv)
-                    : resolver.build(typecode, argv);
+                const result =
+                    command === Opcode.BUILD_KNOWN
+                        ? buildKnown(typecode, argv)
+                        : resolver.build(typecode, argv);
+                installRef(result);
+                return result;
             }
             case Opcode.HOLE_BUILD: {
                 if (!holeFiller) {
