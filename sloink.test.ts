@@ -56,7 +56,7 @@ describe("references", () => {
         expect(roundtripped[0]).toBe(roundtripped[1]);
         expect(roundtripped[1]).toBe(roundtripped[2].obj);
     });
-    test("shared builder-built values keep identity", () => {
+    test("shared structure of builder value", () => {
         // Values serialized via a builder (URL, Date, Map, ...) used to
         // corrupt the command stream when referenced more than once,
         // because their first occurrence never registered a reference.
@@ -78,7 +78,7 @@ describe("references", () => {
         expect(roundtripped.sets[0]).toBe(roundtripped.sets[1]);
         expect(roundtripped.regexes[0]).toBe(roundtripped.regexes[1]);
     });
-    test("nested objects sharing a sub-object", () => {
+    test("stared structure in nesting", () => {
         // Regression test: nested CSTNodes sharing a Span (which holds a
         // shared URL) threw "Unknown constructor: [object Object]".
         class Span {
