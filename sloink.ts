@@ -4,9 +4,8 @@
  * By dragoncoder047
  *
  * @license AGPLv3
- * @version 3.0.0
+ * @version 2.0.2
  */
-
 
 export class SloinkError extends Error {}
 
@@ -88,7 +87,9 @@ export abstract class Resolver {
 }
 
 export class NamespaceResolver extends Resolver {
-    constructor(public scope: Record<PropertyKey, new (...args: any[]) => any>) {
+    constructor(
+        public scope: Record<PropertyKey, new (...args: any[]) => any>,
+    ) {
         super();
     }
     getPrototype(name: PropertyKey): any {
@@ -122,9 +123,11 @@ export class NamespaceResolver extends Resolver {
     }
     getConstructor(name: PropertyKey): new (...args: any[]) => any {
         return (this.scope[name] ??
-            String(name).split(/\./).reduce((object, name) => {
-                return (object as any)[name];
-            }, globalThis)) as unknown as new () => any;
+            String(name)
+                .split(/\./)
+                .reduce((object, name) => {
+                    return (object as any)[name];
+                }, globalThis)) as unknown as new () => any;
     }
 }
 
@@ -294,6 +297,7 @@ export const sloink = (
         }
         if (build !== null) {
             return [
+                myRef,
                 bCmd,
                 ...visit(build[0]),
                 build[1].length,
@@ -312,6 +316,17 @@ export const sloink = (
             }
             return out;
         } else {
+            // Visit the constructor name before the children and add the commands last
+            // so stuff stays in order
+            let prototypeCommands: any[] = [];
+            const constructor = resolver.getConstructorName(obj);
+            if (constructor) {
+                const proto = Reflect.getPrototypeOf(obj);
+                if (resolver.getPrototype(constructor) !== proto) {
+                    throw new SloinkError("Constructor mismatch!");
+                }
+                prototypeCommands = [Opcode.PROTOTYPE, ...visit(constructor)];
+            }
             const out: any[] = [myRef, Opcode.OBJECT, 0];
             const keys = Reflect.ownKeys(obj);
             for (let i = 0; i < keys.length; i++) {
@@ -322,15 +337,7 @@ export const sloink = (
                     out.push(...visit(key), ...visitReplacement(replacement));
                 }
             }
-            const constructor = resolver.getConstructorName(obj);
-            if (constructor) {
-                const proto = Reflect.getPrototypeOf(obj);
-                if (resolver.getPrototype(constructor) !== proto) {
-                    throw new SloinkError("Constructor mismatch!");
-                } else {
-                    out.unshift(Opcode.PROTOTYPE, ...visit(constructor));
-                }
-            }
+            out.unshift(...prototypeCommands);
             return out;
         }
     };
@@ -403,9 +410,12 @@ export const unsloink = (
                 const argc = json[ip++];
                 const argv: any[] = [];
                 for (let i = 0; i < argc; i++) argv[i] = get();
-                return command === Opcode.BUILD_KNOWN
-                    ? buildKnown(typecode, argv)
-                    : resolver.build(typecode, argv);
+                const result =
+                    command === Opcode.BUILD_KNOWN
+                        ? buildKnown(typecode, argv)
+                        : resolver.build(typecode, argv);
+                installRef(result);
+                return result;
             }
             case Opcode.HOLE_BUILD: {
                 if (!holeFiller) {
